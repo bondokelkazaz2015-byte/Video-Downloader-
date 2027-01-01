@@ -31,7 +31,6 @@ class PlayerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        hideSystemBars()
         savedPosition = savedInstanceState?.getLong("position") ?: 0L
         savedWhenReady = savedInstanceState?.getBoolean("playWhenReady") ?: true
 
@@ -56,6 +55,7 @@ class PlayerActivity : Activity() {
             setMargins(0, dp(18), dp(14), 0)
         })
         setContentView(root)
+        hideSystemBars()
 
         val uri = intent.data ?: intent.getStringExtra("uri")?.let(Uri::parse)
         mediaUri = uri
