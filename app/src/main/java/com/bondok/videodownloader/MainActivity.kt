@@ -2,8 +2,12 @@ package com.bondok.videodownloader
 
 import android.Manifest
 import android.app.Activity
+import android.widget.PopupMenu
+import android.webkit.WebStorage
+import android.webkit.WebSettings
+import android.webkit.CookieManager
+import android.view.WindowManager
 import android.app.AlertDialog
-import android.app.DownloadManager
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +38,10 @@ class MainActivity : Activity() {
     private lateinit var bubble: View
     private val handler = Handler(Looper.getMainLooper())
     private var readClipboard = false
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private var incognito = false
+    private var fullScreen: View? = null
+    private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
 
     // Polls the page: show the floating icon only while a video is playing.
     private val videoCheck = object : Runnable {
@@ -57,7 +65,19 @@ class MainActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                    fullScreen = view
+                    fullScreenCallback = callback
+                    (window.decorView as FrameLayout).addView(view, MATCH_PARENT, MATCH_PARENT)
+                }
+
+                override fun onHideCustomView() {
+                    fullScreen?.let { (window.decorView as FrameLayout).removeView(it) }
+                    fullScreen = null
+                    fullScreenCallback = null
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                     request.url.scheme !in listOf("http", "https")
@@ -70,10 +90,12 @@ class MainActivity : Activity() {
 
         val toolbar = LinearLayout(this).apply {
             addView(button("تنزيل") { askQuality(web.url ?: address.text.toString()) })
-            addView(button("الأيقونة الطايرة") { toggleOverlay() })
-            addView(button("التحميلات") {
-                startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+            addView(button("فيديوهاتي") {
+                startActivity(Intent(this@MainActivity, LibraryActivity::class.java))
             })
+            val more = button("☰ المزيد") {}
+            more.setOnClickListener { showMenu(it) }
+            addView(more)
         }
 
         bubble = floatingIcon(this).apply {
@@ -99,6 +121,11 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
 
+        // Clear leftovers if the app was killed while in incognito mode.
+        if (prefs.getBoolean("incognitoUsed", false)) {
+            clearBrowsingData()
+            prefs.edit().putBoolean("incognitoUsed", false).apply()
+        }
         web.loadUrl("https://www.google.com")
         handle(intent)
     }
@@ -139,7 +166,60 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (fullScreen != null) fullScreenCallback?.onCustomViewHidden()
+        else if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (incognito) clearBrowsingData()
+        super.onDestroy()
+    }
+
+    private fun showMenu(anchor: View) {
+        val wifiOnly = prefs.getBoolean("wifiOnly", false)
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 1, 0, "الأيقونة الطايرة")
+            menu.add(0, 2, 1, if (wifiOnly) "الشبكة: واي فاي فقط" else "الشبكة: واي فاي وبيانات الهاتف")
+            menu.add(0, 3, 2, if (incognito) "إيقاف الوضع الخفي" else "تشغيل الوضع الخفي")
+            setOnMenuItemClickListener {
+                when (it.itemId) {
+                    1 -> toggleOverlay()
+                    2 -> {
+                        prefs.edit().putBoolean("wifiOnly", !wifiOnly).apply()
+                        toast(if (wifiOnly) "التنزيل على الواي فاي والبيانات" else "التنزيل على الواي فاي فقط")
+                    }
+                    3 -> setIncognito(!incognito)
+                }
+                true
+            }
+            show()
+        }
+    }
+
+    // WebView has one shared profile, so data is wiped on both entering and leaving.
+    private fun setIncognito(on: Boolean) {
+        incognito = on
+        prefs.edit().putBoolean("incognitoUsed", on).apply()
+        clearBrowsingData()
+        web.settings.cacheMode = if (on) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        address.imeOptions = EditorInfo.IME_ACTION_GO or
+            if (on) EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING else 0
+        address.hint = if (on) "وضع خفي: اكتب أو الصق رابط" else "اكتب أو الصق رابط"
+        address.setText("")
+        web.loadUrl("https://www.google.com")
+        // Drop the pages visited before the switch from the back stack.
+        handler.postDelayed({ web.clearHistory() }, 1000)
+        toast(if (on) "الوضع الخفي شغال" else "تم مسح بيانات التصفح")
+    }
+
+    private fun clearBrowsingData() {
+        CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
+        web.clearCache(true)
+        web.clearHistory()
+        web.clearFormData()
     }
 
     private fun findUrl(text: String?) = text?.let { Regex("https?://\\S+").find(it)?.value }

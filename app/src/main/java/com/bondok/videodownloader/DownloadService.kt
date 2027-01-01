@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.ContentValues
 import android.content.Intent
+import android.net.NetworkCapabilities
+import android.net.ConnectivityManager
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -16,6 +18,8 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+
+private const val NO_WIFI = "مفيش واي فاي، والتنزيل متظبط على الواي فاي فقط"
 
 class DownloadService : Service() {
     private val queue = Executors.newSingleThreadExecutor()
@@ -59,6 +63,7 @@ class DownloadService : Service() {
     }
 
     private fun download(url: String, quality: String): String {
+        check(networkAllowed()) { NO_WIFI }
         YoutubeDL.getInstance().init(applicationContext)
         FFmpeg.getInstance().init(applicationContext)
         // Sites change often, so refresh yt-dlp. A failed update is not fatal.
@@ -79,9 +84,19 @@ class DownloadService : Service() {
                 request.addOption("-f", "bv*$limit+ba/b$limit/b")
                 request.addOption("--merge-output-format", "mp4")
             }
-            YoutubeDL.getInstance().execute(request, UUID.randomUUID().toString()) { progress, _, _ ->
-                notifications.notify(2, notification("جاري التنزيل", progress.toInt().coerceIn(0, 100)))
+            val processId = UUID.randomUUID().toString()
+            var lostWifi = false
+            val run = runCatching {
+                YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
+                    if (!networkAllowed()) {
+                        lostWifi = true
+                        YoutubeDL.getInstance().destroyProcessById(processId)
+                    }
+                    notifications.notify(2, notification("جاري التنزيل", progress.toInt().coerceIn(0, 100)))
+                }
             }
+            check(!lostWifi) { NO_WIFI }
+            run.getOrThrow()
             val files = work.listFiles().orEmpty().filter { it.isFile }
             check(files.isNotEmpty()) { "مفيش ملف اتنزل" }
             files.forEach(::saveToDownloads)
@@ -89,6 +104,13 @@ class DownloadService : Service() {
         } finally {
             work.deleteRecursively()
         }
+    }
+
+    private fun networkAllowed(): Boolean {
+        if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean("wifiOnly", false)) return true
+        val manager = getSystemService(ConnectivityManager::class.java)
+        return manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
     private fun saveToDownloads(file: File) {
