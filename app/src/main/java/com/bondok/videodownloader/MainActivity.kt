@@ -119,6 +119,10 @@ class MainActivity : BaseActivity() {
             addView(forwardAction, dp(32), dp(44))
             addView(address, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(refreshAction, dp(36), dp(44))
+            // Downloads the video on the page that is open in the browser.
+            addView(iconButton(R.drawable.ic_download, "تنزيل") { askQuality(web.url ?: "") }.apply {
+                imageTintList = ColorStateList.valueOf(color(R.color.accent))
+            }, dp(44), dp(44))
             addView(incognitoButton, dp(44), dp(44))
         }
 
