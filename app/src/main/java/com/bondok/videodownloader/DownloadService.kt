@@ -103,6 +103,7 @@ class DownloadService : Service() {
         val work = File(root, task.id).apply { mkdirs() }
         val request = YoutubeDLRequest(task.url)
         request.addOption("--no-playlist")
+        request.addOption("--continue")
         request.addOption("-o", "${work.absolutePath}/%(title).80B.%(ext)s")
         if (task.quality == "mp3") {
             request.addOption("-x")
