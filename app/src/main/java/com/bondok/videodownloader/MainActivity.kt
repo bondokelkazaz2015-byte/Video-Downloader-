@@ -44,6 +44,8 @@ class MainActivity : BaseActivity() {
     private var readClipboard = false
     private lateinit var close: View
     private lateinit var home: View
+    private lateinit var homeItem: NavItem
+    private lateinit var bubbleItem: NavItem
     private lateinit var incognitoButton: android.widget.ImageButton
     private var mediaSeen = false
     private var bubbleHidden = false
@@ -61,6 +63,7 @@ class MainActivity : BaseActivity() {
                 val found = (it == "true" || mediaSeen) && !bubbleHidden
                 bubble.visibility = if (found) View.VISIBLE else View.GONE
             }
+            bubbleItem.active(BubbleService.running)
             handler.postDelayed(this, 1500)
         }
     }
@@ -112,6 +115,7 @@ class MainActivity : BaseActivity() {
                     val blank = url == BLANK
                     address.setText(if (blank) "" else url)
                     home.visibility = if (blank) View.VISIBLE else View.GONE
+                    homeItem.active(blank)
                 }
             }
         }
@@ -125,21 +129,26 @@ class MainActivity : BaseActivity() {
             card(this)
         }
         incognitoButton = iconButton(R.drawable.ic_incognito, "الوضع الخفي") { setIncognito(!incognito) }
-        val bar = LinearLayout(this).apply {
-            setBackgroundColor(color(R.color.surface))
-            listOf(
-                iconButton(R.drawable.ic_back, "رجوع") { if (web.canGoBack()) web.goBack() },
-                iconButton(R.drawable.ic_home, "الرئيسية") { web.loadUrl(BLANK) },
-                incognitoButton,
-                iconButton(R.drawable.ic_download, "تنزيل") { askQuality(web.url ?: address.text.toString()) },
-                iconButton(R.drawable.ic_library, "فيديوهاتي") {
-                    startActivity(Intent(this@MainActivity, LibraryActivity::class.java))
-                },
-                iconButton(R.drawable.ic_bubble, "الأيقونة الطايرة") { toggleOverlay() },
-                iconButton(R.drawable.ic_settings, "الإعدادات") {
-                    startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-                }
-            ).forEach { addView(it, LinearLayout.LayoutParams(0, dp(56), 1f)) }
+        homeItem = NavItem(this, R.drawable.ic_home, "الرئيسية") { web.loadUrl(BLANK) }
+        bubbleItem = NavItem(this, R.drawable.ic_bubble, "الأيقونة") {
+            toggleOverlay()
+            // The service starts a moment later.
+            handler.postDelayed({ bubbleItem.active(BubbleService.running) }, 300)
+        }
+        val bar = bottomBar(
+            listOf(homeItem, NavItem(this, R.drawable.ic_library, "فيديوهاتي") {
+                startActivity(Intent(this, LibraryActivity::class.java))
+            }),
+            listOf(bubbleItem, NavItem(this, R.drawable.ic_settings, "الإعدادات") {
+                startActivity(Intent(this, SettingsActivity::class.java))
+            })
+        ) { askQuality(web.url ?: "") }
+        val top = LinearLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(iconButton(R.drawable.ic_back, "رجوع") { if (web.canGoBack()) web.goBack() }, dp(44), dp(44))
+            addView(address, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(incognitoButton, dp(44), dp(44))
         }
 
         home = homeView(this, ::open, ::askQuality)
@@ -175,10 +184,11 @@ class MainActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
             setBackgroundColor(color(R.color.bg))
-            addView(address, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-                .apply { setMargins(dp(10), dp(8), dp(10), dp(8)) })
+            addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                .apply { setMargins(dp(6), dp(8), dp(6), dp(8)) })
             addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(bar, MATCH_PARENT, WRAP_CONTENT)
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                .apply { setMargins(dp(10), dp(6), dp(10), dp(8)) })
         })
 
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -236,6 +246,7 @@ class MainActivity : BaseActivity() {
             height = bubbleSize()
         }
         bubble.alpha = bubbleAlpha()
+        homeItem.active(home.visibility == View.VISIBLE)
         handler.post(videoCheck)
     }
 
