@@ -13,6 +13,9 @@ import android.text.format.Formatter
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.EditText
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -25,6 +28,8 @@ class LibraryActivity : BaseActivity() {
     private class Row(val title: TextView, val bar: ProgressBar, val info: TextView)
 
     private lateinit var list: LinearLayout
+    private lateinit var search: EditText
+    private var sortBySize = false
     private val rows = mutableMapOf<String, Row>()
     private var shape: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +50,20 @@ class LibraryActivity : BaseActivity() {
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        search = EditText(this).apply {
+            hint = "ابحث باسم الفيديو أو الملف"
+            setSingleLine()
+            textSize = 14f
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setTextColor(color(R.color.text))
+            setHintTextColor(color(R.color.muted))
+            card(this)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { build() }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
         }
         setContentView(ScrollView(this).apply {
             fitsSystemWindows = true
@@ -77,7 +96,15 @@ class LibraryActivity : BaseActivity() {
         list.removeAllViews()
         rows.clear()
         add(label("فيديوهاتي", 24f, bold = true))
-        Tasks.all.forEach { add(taskView(it)) }
+        add(search)
+        add(button(if (sortBySize) "الترتيب: الأكبر أولاً" else "الترتيب: الأحدث أولاً") {
+            sortBySize = !sortBySize
+            build()
+        })
+        Tasks.all.filter {
+            it.title.contains(search.text.toString(), ignoreCase = true) ||
+                it.url.contains(search.text.toString(), ignoreCase = true)
+        }.forEach { add(taskView(it)) }
 
         var count = 0
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -90,12 +117,14 @@ class LibraryActivity : BaseActivity() {
             ),
             "mime_type LIKE 'video/%' OR mime_type LIKE 'audio/%'",
             null,
-            "date_added DESC"
+            if (sortBySize) "size DESC" else "date_added DESC"
         )?.use {
             while (it.moveToNext()) {
+                val name = it.getString(1) ?: "فيديو"
+                if (!name.contains(search.text.toString(), ignoreCase = true)) continue
                 count++
                 val uri = ContentUris.withAppendedId(collection, it.getLong(0))
-                add(fileView(it.getString(1), it.getLong(2), uri))
+                add(fileView(name, it.getLong(2), uri))
             }
         }
         if (count == 0 && Tasks.all.isEmpty()) add(label("مفيش فيديوهات لسه", muted = true))
