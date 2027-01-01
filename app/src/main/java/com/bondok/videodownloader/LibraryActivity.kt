@@ -2,6 +2,8 @@ package com.bondok.videodownloader
 
 import android.app.AlertDialog
 import android.content.ContentUris
+import android.content.ContentValues
+import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.net.Uri
@@ -9,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import android.text.format.Formatter
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -140,7 +143,51 @@ class LibraryActivity : BaseActivity() {
         setOnClickListener {
             startActivity(Intent(context, PlayerActivity::class.java).setData(uri))
         }
-        addView(button("مسح") { confirmDelete(name, uri) })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(button("مشاركة") { shareFile(name, uri) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(button("إعادة تسمية") { renameFile(name, uri) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(button("مسح") { confirmDelete(name, uri) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        })
+    }
+
+    private fun shareFile(name: String, uri: Uri) {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "مشاركة الفيديو"))
+    }
+
+    private fun renameFile(oldName: String, uri: Uri) {
+        val input = EditText(this).apply {
+            setSingleLine()
+            setText(oldName)
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إعادة تسمية الملف")
+            .setView(input)
+            .setPositiveButton("حفظ") { _, _ ->
+                val newName = input.text.toString().trim()
+                if (newName.isBlank() || newName == oldName) return@setPositiveButton
+                val updated = runCatching {
+                    contentResolver.update(
+                        uri,
+                        ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, newName) },
+                        null,
+                        null
+                    )
+                }.getOrDefault(0)
+                if (updated > 0) build()
+                else Toast.makeText(this, "معرفتش أغيّر اسم الملف", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun confirmDelete(name: String, uri: Uri) {
