@@ -1,13 +1,14 @@
 package com.bondok.videodownloader
 
 import android.Manifest
-import android.app.Activity
-import android.widget.PopupMenu
 import android.webkit.WebStorage
 import android.webkit.WebSettings
 import android.webkit.CookieManager
 import android.view.WindowManager
 import android.app.AlertDialog
+import android.webkit.WebResourceResponse
+import android.graphics.Bitmap
+import android.content.res.ColorStateList
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -26,19 +27,24 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 
-class MainActivity : Activity() {
+private val MEDIA = Regex("\\.(mp4|m3u8|mpd|webm)(\\?|$)")
+
+class MainActivity : BaseActivity() {
     private lateinit var web: WebView
     private lateinit var address: EditText
     private lateinit var bubble: View
     private val handler = Handler(Looper.getMainLooper())
     private var readClipboard = false
-    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private lateinit var close: View
+    private lateinit var incognitoButton: android.widget.ImageButton
+    private var mediaSeen = false
+    private var bubbleHidden = false
+    private val prefs by lazy { prefs() }
     private var incognito = false
     private var fullScreen: View? = null
     private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
@@ -48,7 +54,10 @@ class MainActivity : Activity() {
         override fun run() {
             web.evaluateJavascript(
                 "Array.from(document.querySelectorAll('video')).some(v => !v.paused)"
-            ) { bubble.visibility = if (it == "true") View.VISIBLE else View.GONE }
+            ) {
+                val found = (it == "true" || mediaSeen) && !bubbleHidden
+                bubble.visibility = if (found) View.VISIBLE else View.GONE
+            }
             handler.postDelayed(this, 1500)
         }
     }
@@ -82,52 +91,112 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                     request.url.scheme !in listOf("http", "https")
 
+                // Catches videos inside frames, which the page script cannot see.
+                override fun shouldInterceptRequest(
+                    view: WebView, request: WebResourceRequest
+                ): WebResourceResponse? {
+                    if (MEDIA.containsMatchIn(request.url.toString())) mediaSeen = true
+                    return null
+                }
+
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                    mediaSeen = false
+                    bubbleHidden = false
+                }
+
                 override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                    if (address.text.toString() != url) mediaSeen = false
                     address.setText(url)
                 }
             }
         }
 
-        val toolbar = LinearLayout(this).apply {
-            addView(button("تنزيل") { askQuality(web.url ?: address.text.toString()) })
-            addView(button("فيديوهاتي") {
-                startActivity(Intent(this@MainActivity, LibraryActivity::class.java))
-            })
-            val more = button("☰ المزيد") {}
-            more.setOnClickListener { showMenu(it) }
-            addView(more)
+        address.apply {
+            setTextColor(color(R.color.text))
+            setHintTextColor(color(R.color.muted))
+            textSize = 15f
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            card(this)
+        }
+        incognitoButton = iconButton(R.drawable.ic_incognito, "الوضع الخفي") { setIncognito(!incognito) }
+        val bar = LinearLayout(this).apply {
+            setBackgroundColor(color(R.color.surface))
+            listOf(
+                iconButton(R.drawable.ic_back, "رجوع") { if (web.canGoBack()) web.goBack() },
+                iconButton(R.drawable.ic_home, "الرئيسية") { web.loadUrl("https://www.google.com") },
+                incognitoButton,
+                iconButton(R.drawable.ic_download, "تنزيل") { askQuality(web.url ?: address.text.toString()) },
+                iconButton(R.drawable.ic_library, "فيديوهاتي") {
+                    startActivity(Intent(this@MainActivity, LibraryActivity::class.java))
+                },
+                iconButton(R.drawable.ic_bubble, "الأيقونة الطايرة") { toggleOverlay() },
+                iconButton(R.drawable.ic_settings, "الإعدادات") {
+                    startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+                }
+            ).forEach { addView(it, LinearLayout.LayoutParams(0, dp(56), 1f)) }
         }
 
+        close = closeTarget(this).apply { visibility = View.GONE }
         bubble = floatingIcon(this).apply {
             visibility = View.GONE
             setOnClickListener { askQuality(web.url ?: "") }
-            makeDraggable { dx, dy -> translationX += dx; translationY += dy }
+            makeDraggable(
+                onStart = { close.visibility = View.VISIBLE },
+                onMove = { dx, dy -> translationX += dx; translationY += dy },
+                onDrop = { x, y ->
+                    if (close.isUnder(x, y)) {
+                        bubbleHidden = true
+                        visibility = View.GONE
+                        translationX = 0f
+                        translationY = 0f
+                        toast("الأيقونة هترجع مع الصفحة الجاية")
+                    }
+                    close.visibility = View.GONE
+                }
+            )
         }
         val page = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(bubble, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.BOTTOM or Gravity.END)
+            addView(close, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                .apply { bottomMargin = dp(24) })
+            addView(bubble, FrameLayout.LayoutParams(bubbleSize(), bubbleSize(), Gravity.BOTTOM or Gravity.END)
                 .apply { setMargins(dp(16), dp(16), dp(16), dp(32)) })
         }
 
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            addView(address, MATCH_PARENT, WRAP_CONTENT)
-            addView(toolbar, MATCH_PARENT, WRAP_CONTENT)
+            setBackgroundColor(color(R.color.bg))
+            addView(address, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                .apply { setMargins(dp(10), dp(8), dp(10), dp(8)) })
             addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(bar, MATCH_PARENT, WRAP_CONTENT)
         })
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
 
-        // Clear leftovers if the app was killed while in incognito mode.
-        if (prefs.getBoolean("incognitoUsed", false)) {
-            clearBrowsingData()
-            prefs.edit().putBoolean("incognitoUsed", false).apply()
+        if (savedInstanceState == null) {
+            // Clear leftovers if the app was killed while in incognito mode.
+            if (prefs.getBoolean("incognitoUsed", false)) {
+                clearBrowsingData()
+                prefs.edit().putBoolean("incognitoUsed", false).apply()
+            }
+            web.loadUrl("https://www.google.com")
+        } else {
+            // Recreated after a theme change.
+            if (savedInstanceState.getBoolean("incognito")) applyIncognito(true)
+            web.restoreState(savedInstanceState)
         }
-        web.loadUrl("https://www.google.com")
-        handle(intent)
+        if (savedInstanceState == null) handle(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+        outState.putBoolean("incognito", incognito)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -155,6 +224,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        bubble.layoutParams = bubble.layoutParams.apply {
+            width = bubbleSize()
+            height = bubbleSize()
+        }
+        bubble.alpha = bubbleAlpha()
         handler.post(videoCheck)
     }
 
@@ -171,47 +245,32 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (incognito) clearBrowsingData()
+        if (incognito && isFinishing) clearBrowsingData()
         super.onDestroy()
-    }
-
-    private fun showMenu(anchor: View) {
-        val wifiOnly = prefs.getBoolean("wifiOnly", false)
-        PopupMenu(this, anchor).apply {
-            menu.add(0, 1, 0, "الأيقونة الطايرة")
-            menu.add(0, 2, 1, if (wifiOnly) "الشبكة: واي فاي فقط" else "الشبكة: واي فاي وبيانات الهاتف")
-            menu.add(0, 3, 2, if (incognito) "إيقاف الوضع الخفي" else "تشغيل الوضع الخفي")
-            setOnMenuItemClickListener {
-                when (it.itemId) {
-                    1 -> toggleOverlay()
-                    2 -> {
-                        prefs.edit().putBoolean("wifiOnly", !wifiOnly).apply()
-                        toast(if (wifiOnly) "التنزيل على الواي فاي والبيانات" else "التنزيل على الواي فاي فقط")
-                    }
-                    3 -> setIncognito(!incognito)
-                }
-                true
-            }
-            show()
-        }
     }
 
     // WebView has one shared profile, so data is wiped on both entering and leaving.
     private fun setIncognito(on: Boolean) {
-        incognito = on
         prefs.edit().putBoolean("incognitoUsed", on).apply()
         clearBrowsingData()
+        applyIncognito(on)
+        address.setText("")
+        web.loadUrl("https://www.google.com")
+        // Drop the pages visited before the switch from the back stack.
+        handler.postDelayed({ web.clearHistory() }, 1000)
+        toast(if (on) "الوضع الخفي شغال" else "تم مسح بيانات التصفح")
+    }
+
+    private fun applyIncognito(on: Boolean) {
+        incognito = on
+        incognitoButton.imageTintList =
+            ColorStateList.valueOf(color(if (on) R.color.accent else R.color.text))
         web.settings.cacheMode = if (on) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         address.imeOptions = EditorInfo.IME_ACTION_GO or
             if (on) EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING else 0
         address.hint = if (on) "وضع خفي: اكتب أو الصق رابط" else "اكتب أو الصق رابط"
-        address.setText("")
-        web.loadUrl("https://www.google.com")
-        // Drop the pages visited before the switch from the back stack.
-        handler.postDelayed({ web.clearHistory() }, 1000)
-        toast(if (on) "الوضع الخفي شغال" else "تم مسح بيانات التصفح")
     }
 
     private fun clearBrowsingData() {
@@ -242,12 +301,10 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("اختار الجودة")
             .setItems(labels) { _, i ->
-                startForegroundService(
-                    Intent(this, DownloadService::class.java)
-                        .putExtra("url", url)
-                        .putExtra("quality", values[i])
-                )
-                toast("بدأ التنزيل، تابعه من الإشعارات")
+                val task = Task(findUrl(url)!!, values[i])
+                Tasks.all.add(task)
+                DownloadService.send(this, DownloadService.ADD, task.id)
+                toast("بدأ التنزيل، تابعه من فيديوهاتي")
             }
             .show()
     }
@@ -262,13 +319,6 @@ class MainActivity : Activity() {
         }
         val service = Intent(this, BubbleService::class.java)
         if (BubbleService.running) stopService(service) else startForegroundService(service)
-    }
-
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        textSize = 12f
-        setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()

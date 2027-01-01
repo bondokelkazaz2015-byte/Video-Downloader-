@@ -1,46 +1,167 @@
 package com.bondok.videodownloader
 
-import android.app.Activity
 import android.content.ContentUris
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
-import android.widget.ArrayAdapter
-import android.widget.ListView
+import android.text.format.Formatter
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 
-/** Lists the videos and audio this app has downloaded. */
-class LibraryActivity : Activity() {
+/** Running downloads with live details, then the finished files. */
+class LibraryActivity : BaseActivity() {
+    private class Row(val title: TextView, val bar: ProgressBar, val info: TextView)
+
+    private lateinit var list: LinearLayout
+    private val rows = mutableMapOf<String, Row>()
+    private var shape: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val refresh = object : Runnable {
+        override fun run() {
+            val now = Tasks.all.joinToString { it.id + it.status }
+            if (now != shape) {
+                shape = now
+                build()
+            }
+            Tasks.all.forEach(::update)
+            handler.postDelayed(this, 700)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val names = mutableListOf<String>()
-        val uris = mutableListOf<Uri>()
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        setContentView(ScrollView(this).apply {
+            fitsSystemWindows = true
+            addView(list)
+        })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        shape = null
+        handler.post(refresh)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refresh)
+        super.onPause()
+    }
+
+    private fun add(view: View) = list.addView(
+        view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }
+    )
+
+    private fun box() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        card(this)
+    }
+
+    private fun build() {
+        list.removeAllViews()
+        rows.clear()
+        add(label("فيديوهاتي", 24f, bold = true))
+        Tasks.all.forEach { add(taskView(it)) }
+
+        var count = 0
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         contentResolver.query(
             collection,
-            arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+            arrayOf(
+                MediaStore.Downloads._ID,
+                MediaStore.Downloads.DISPLAY_NAME,
+                MediaStore.Downloads.SIZE
+            ),
             "mime_type LIKE 'video/%' OR mime_type LIKE 'audio/%'",
             null,
             "date_added DESC"
         )?.use {
             while (it.moveToNext()) {
-                uris += ContentUris.withAppendedId(collection, it.getLong(0))
-                names += it.getString(1)
+                count++
+                val uri = ContentUris.withAppendedId(collection, it.getLong(0))
+                add(fileView(it.getString(1), it.getLong(2), uri))
             }
         }
-
-        val list = ListView(this).apply {
-            fitsSystemWindows = true
-            adapter = ArrayAdapter(context, android.R.layout.simple_list_item_1, names)
-            setOnItemClickListener { _, _, position, _ ->
-                startActivity(Intent(context, PlayerActivity::class.java).setData(uris[position]))
-            }
-        }
-        val empty = TextView(this).apply {
-            text = "مفيش فيديوهات متنزلة لسه"
-            textSize = 18f
-        }
-        setContentView(if (names.isEmpty()) empty.apply { setPadding(dp(24), dp(64), dp(24), 0) } else list)
+        if (count == 0 && Tasks.all.isEmpty()) add(label("مفيش فيديوهات لسه", muted = true))
     }
+
+    private fun fileView(name: String, size: Long, uri: Uri) = box().apply {
+        addView(label("▶  $name", bold = true))
+        addView(label(Formatter.formatFileSize(context, size), 13f, muted = true))
+        setOnClickListener {
+            startActivity(Intent(context, PlayerActivity::class.java).setData(uri))
+        }
+    }
+
+    private fun taskView(task: Task) = box().apply {
+        val title = label(task.title, bold = true).apply { maxLines = 2 }
+        val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progressTintList = ColorStateList.valueOf(color(R.color.accent))
+            minimumHeight = dp(24)
+        }
+        val info = label("", 13f, muted = true)
+        val running = task.status == Status.QUEUED || task.status == Status.RUNNING
+        val action = if (running) DownloadService.PAUSE else DownloadService.RESUME
+        // Tapping the bar pauses or resumes.
+        bar.setOnClickListener { act(action, task) }
+
+        val buttons = LinearLayout(context)
+        val toggle = when (task.status) {
+            Status.PAUSED -> "استكمال"
+            Status.FAILED -> "إعادة المحاولة"
+            else -> "إيقاف مؤقت"
+        }
+        buttons.addView(button(toggle) { act(action, task) })
+        buttons.addView(button("إلغاء") { act(DownloadService.CANCEL, task) })
+
+        addView(title)
+        addView(bar, MATCH_PARENT, WRAP_CONTENT)
+        addView(info)
+        addView(buttons)
+        rows[task.id] = Row(title, bar, info)
+    }
+
+    private fun update(task: Task) {
+        val row = rows[task.id] ?: return
+        row.title.text = task.title
+        row.bar.progress = (task.percent * 10).toInt()
+        val detail = "%.1f%%  من %s  •  المتبقي %s".format(task.percent, task.total, task.remaining)
+        row.info.text = when (task.status) {
+            Status.QUEUED -> "في الانتظار"
+            Status.PAUSED -> "متوقف مؤقتًا  •  $detail"
+            Status.FAILED -> "فشل: ${task.error}"
+            Status.RUNNING -> when {
+                task.total.isEmpty() -> "جاري التجهيز"
+                task.percent >= 100 -> "جاري الدمج والحفظ"
+                else -> "$detail\nالسرعة ${task.speed}  •  الوقت المتوقع ${task.eta}" +
+                    if (task.part > 1) "  •  الجزء ${task.part}" else ""
+            }
+        }
+    }
+
+    private fun act(action: String, task: Task) {
+        DownloadService.send(this, action, task.id)
+    }
+
+    private fun button(text: String, action: () -> Unit) =
+        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            this.text = text
+            setTextColor(color(R.color.accent))
+            setOnClickListener { action() }
+        }
 }

@@ -13,8 +13,20 @@ import android.view.WindowManager
 /** Floating icon shown above other apps: copy a video link, then tap it. */
 class BubbleService : Service() {
     private var bubble: View? = null
+    private var close: View? = null
+    private val windows by lazy { getSystemService(WindowManager::class.java) }
+    private val params by lazy {
+        window(bubbleSize(), Gravity.TOP or Gravity.START).apply { y = dp(200) }
+    }
 
     override fun onBind(intent: Intent?) = null
+
+    private fun window(size: Int, place: Int) = WindowManager.LayoutParams(
+        size, size,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        PixelFormat.TRANSLUCENT
+    ).apply { gravity = place }
 
     override fun onCreate() {
         super.onCreate()
@@ -25,21 +37,11 @@ class BubbleService : Service() {
         startForeground(
             1,
             Notification.Builder(this, "bubble")
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_bubble)
                 .setContentTitle("الأيقونة الطايرة شغالة")
                 .build()
         )
 
-        val windows = getSystemService(WindowManager::class.java)
-        val params = WindowManager.LayoutParams(
-            dp(56), dp(56),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            y = dp(200)
-        }
         bubble = floatingIcon(this).apply {
             setOnClickListener {
                 startActivity(
@@ -48,17 +50,48 @@ class BubbleService : Service() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
-            makeDraggable { dx, dy ->
-                params.x += dx
-                params.y += dy
-                windows.updateViewLayout(this, params)
-            }
+            makeDraggable(
+                onStart = { showClose() },
+                onMove = { dx, dy ->
+                    params.x += dx
+                    params.y += dy
+                    windows.updateViewLayout(this, params)
+                },
+                onDrop = { x, y ->
+                    val hide = close?.isUnder(x, y) == true
+                    hideClose()
+                    if (hide) stopSelf()
+                }
+            )
+            alpha = bubbleAlpha()
             windows.addView(this, params)
         }
     }
 
+    // Called again after the size or transparency changes in settings.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        bubble?.let {
+            params.width = bubbleSize()
+            params.height = bubbleSize()
+            it.alpha = bubbleAlpha()
+            windows.updateViewLayout(it, params)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun showClose() {
+        val place = window(dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { y = dp(48) }
+        close = closeTarget(this).also { windows.addView(it, place) }
+    }
+
+    private fun hideClose() {
+        close?.let { windows.removeView(it) }
+        close = null
+    }
+
     override fun onDestroy() {
-        bubble?.let { getSystemService(WindowManager::class.java).removeView(it) }
+        hideClose()
+        bubble?.let { windows.removeView(it) }
         running = false
         super.onDestroy()
     }
