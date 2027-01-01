@@ -58,6 +58,10 @@ class PlayerActivity : Activity() {
 
         val uri = intent.data ?: intent.getStringExtra("uri")?.let(Uri::parse)
         mediaUri = uri
+        if (uri != null && savedInstanceState == null) {
+            savedPosition = getSharedPreferences("player_positions", MODE_PRIVATE)
+                .getLong("position:$uri", 0L)
+        }
         if (uri == null) {
             Toast.makeText(this, "ملف الفيديو غير محدد", Toast.LENGTH_LONG).show()
             finish()
@@ -100,8 +104,14 @@ class PlayerActivity : Activity() {
     }
 
     override fun onPause() {
-        savedPosition = player?.currentPosition ?: savedPosition
-        savedWhenReady = player?.playWhenReady ?: savedWhenReady
+        val current = player
+        savedPosition = if (current?.playbackState == Player.STATE_ENDED) 0L
+            else current?.currentPosition ?: savedPosition
+        savedWhenReady = current?.playWhenReady ?: savedWhenReady
+        mediaUri?.let { uri ->
+            getSharedPreferences("player_positions", MODE_PRIVATE).edit()
+                .putLong("position:$uri", savedPosition).apply()
+        }
         super.onPause()
     }
 
