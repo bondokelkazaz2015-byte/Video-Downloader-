@@ -60,7 +60,11 @@ class BubbleService : Service() {
                 onDrop = { x, y ->
                     val hide = close?.isUnder(x, y) == true
                     hideClose()
-                    if (hide) stopSelf()
+                    if (hide) {
+                        getSharedPreferences("app", MODE_PRIVATE).edit()
+                            .putBoolean("bubbleEnabled", false).apply()
+                        stopSelf()
+                    }
                 }
             )
             alpha = bubbleAlpha()
