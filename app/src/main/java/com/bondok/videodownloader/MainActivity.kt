@@ -72,6 +72,14 @@ class MainActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Tasks.load(this)
+        // Restore the user's floating-button preference after the app process is recreated.
+        if (prefs().getBoolean("bubbleEnabled", false)) {
+            if (Settings.canDrawOverlays(this)) {
+                startForegroundService(Intent(this, BubbleService::class.java))
+            } else {
+                prefs().edit().putBoolean("bubbleEnabled", false).apply()
+            }
+        }
 
         address = EditText(this).apply {
             hint = "اكتب أو الصق رابط"
