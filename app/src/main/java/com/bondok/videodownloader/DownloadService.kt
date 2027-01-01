@@ -51,7 +51,7 @@ class DownloadService : Service() {
             }
         }
         stopIfIdle()
-        return START_NOT_STICKY
+        return START_REDELIVER_INTENT
     }
 
     private fun stop(task: Task) {
