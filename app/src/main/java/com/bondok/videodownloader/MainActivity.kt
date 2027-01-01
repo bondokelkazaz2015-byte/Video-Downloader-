@@ -33,6 +33,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 
+private const val BLANK = "about:blank"
 private val MEDIA = Regex("\\.(mp4|m3u8|mpd|webm)(\\?|$)")
 
 class MainActivity : BaseActivity() {
@@ -42,6 +43,7 @@ class MainActivity : BaseActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var readClipboard = false
     private lateinit var close: View
+    private lateinit var home: View
     private lateinit var incognitoButton: android.widget.ImageButton
     private var mediaSeen = false
     private var bubbleHidden = false
@@ -107,7 +109,9 @@ class MainActivity : BaseActivity() {
 
                 override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                     if (address.text.toString() != url) mediaSeen = false
-                    address.setText(url)
+                    val blank = url == BLANK
+                    address.setText(if (blank) "" else url)
+                    home.visibility = if (blank) View.VISIBLE else View.GONE
                 }
             }
         }
@@ -125,7 +129,7 @@ class MainActivity : BaseActivity() {
             setBackgroundColor(color(R.color.surface))
             listOf(
                 iconButton(R.drawable.ic_back, "رجوع") { if (web.canGoBack()) web.goBack() },
-                iconButton(R.drawable.ic_home, "الرئيسية") { web.loadUrl("https://www.google.com") },
+                iconButton(R.drawable.ic_home, "الرئيسية") { web.loadUrl(BLANK) },
                 incognitoButton,
                 iconButton(R.drawable.ic_download, "تنزيل") { askQuality(web.url ?: address.text.toString()) },
                 iconButton(R.drawable.ic_library, "فيديوهاتي") {
@@ -138,6 +142,7 @@ class MainActivity : BaseActivity() {
             ).forEach { addView(it, LinearLayout.LayoutParams(0, dp(56), 1f)) }
         }
 
+        home = homeView(this, ::open, ::askQuality)
         close = closeTarget(this).apply { visibility = View.GONE }
         bubble = floatingIcon(this).apply {
             visibility = View.GONE
@@ -159,6 +164,7 @@ class MainActivity : BaseActivity() {
         }
         val page = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(close, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
                 .apply { bottomMargin = dp(24) })
             addView(bubble, FrameLayout.LayoutParams(bubbleSize(), bubbleSize(), Gravity.BOTTOM or Gravity.END)
@@ -185,7 +191,7 @@ class MainActivity : BaseActivity() {
                 clearBrowsingData()
                 prefs.edit().putBoolean("incognitoUsed", false).apply()
             }
-            web.loadUrl("https://www.google.com")
+            web.loadUrl(BLANK)
         } else {
             // Recreated after a theme change.
             if (savedInstanceState.getBoolean("incognito")) applyIncognito(true)
@@ -256,7 +262,7 @@ class MainActivity : BaseActivity() {
         clearBrowsingData()
         applyIncognito(on)
         address.setText("")
-        web.loadUrl("https://www.google.com")
+        web.loadUrl(BLANK)
         // Drop the pages visited before the switch from the back stack.
         handler.postDelayed({ web.clearHistory() }, 1000)
         toast(if (on) "الوضع الخفي شغال" else "تم مسح بيانات التصفح")
