@@ -79,7 +79,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun chooseSpeed(label: TextView? = null) {
-        val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        val speeds = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f)
         val current = player?.playbackParameters?.speed ?: 1f
         val names = speeds.map { "${it}×" }.toTypedArray()
         android.app.AlertDialog.Builder(this)
