@@ -8,11 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
-import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -28,7 +28,6 @@ class PlayerActivity : Activity() {
     private lateinit var playerView: PlayerView
     private lateinit var root: FrameLayout
     private var mediaUri: Uri? = null
-    private var actionsBar: View? = null
     private var gestures: PlayerGestures? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,37 +42,6 @@ class PlayerActivity : Activity() {
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
         }
         root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
-        val speed = TextView(this).apply {
-            text = "1.0×"
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            setBackgroundColor(0x99000000.toInt())
-            setOnClickListener { chooseSpeed() }
-            contentDescription = "سرعة التشغيل"
-        }
-        val rotate = TextView(this).apply {
-            text = "⟳ تدوير"
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            setBackgroundColor(0x99000000.toInt())
-            contentDescription = "تدوير الفيديو"
-            setOnClickListener { rotateVideo() }
-        }
-        // Both buttons sit just above the playback controls and hide with them.
-        val actions = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            addView(speed, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), 0, dp(8), 0) })
-            addView(rotate, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), 0, dp(8), 0) })
-        }
-        actionsBar = actions
-        root.addView(actions, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            bottomMargin = dp(104)
-        })
-        playerView.setControllerVisibilityListener(
-            PlayerView.ControllerVisibilityListener { actions.visibility = it }
-        )
         setContentView(root)
         hideSystemBars()
 
@@ -100,7 +68,7 @@ class PlayerActivity : Activity() {
             })
             exo.prepare()
         }
-        speed.setOnClickListener { chooseSpeed(speed) }
+        addControlButtons()
         gestures = PlayerGestures(this, playerView, root, uri) { player }
     }
 
@@ -137,7 +105,22 @@ class PlayerActivity : Activity() {
             else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
-    private fun chooseSpeed(label: TextView? = null) {
+    // Puts the icons beside the player's own settings button, so they hide with it.
+    private fun addControlButtons() {
+        val settings = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings) ?: return
+        val controls = settings.parent as? ViewGroup ?: return
+        fun icon(image: Int, description: String, action: () -> Unit) = ImageButton(this).apply {
+            setImageResource(image)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            contentDescription = description
+            setOnClickListener { action() }
+        }
+        val at = controls.indexOfChild(settings)
+        controls.addView(icon(R.drawable.ic_speed, "سرعة التشغيل") { chooseSpeed() }, at, LinearLayout.LayoutParams(dp(48), dp(48)))
+        controls.addView(icon(R.drawable.ic_rotate, "تدوير الفيديو") { rotateVideo() }, at, LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+
+    private fun chooseSpeed() {
         val speeds = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f)
         val current = player?.playbackParameters?.speed ?: 1f
         val names = speeds.map { "${it}×" }.toTypedArray()
@@ -145,7 +128,6 @@ class PlayerActivity : Activity() {
             .setTitle("سرعة التشغيل")
             .setSingleChoiceItems(names, speeds.indexOfFirst { it == current }.coerceAtLeast(0)) { dialog, which ->
                 player?.setPlaybackSpeed(speeds[which])
-                label?.text = names[which]
                 dialog.dismiss()
             }
             .setNegativeButton("إغلاق", null)
@@ -212,7 +194,6 @@ class PlayerActivity : Activity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        actionsBar?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerView.useController = !isInPictureInPictureMode
     }
 
