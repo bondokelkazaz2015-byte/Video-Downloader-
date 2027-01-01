@@ -122,7 +122,7 @@ class LibraryActivity : BaseActivity() {
             ),
             "mime_type LIKE 'video/%' OR mime_type LIKE 'audio/%'",
             null,
-            if (sortBySize) "size DESC" else "date_added DESC"
+            if (sortBySize) "${MediaStore.MediaColumns.SIZE} DESC" else "${MediaStore.MediaColumns.DATE_ADDED} DESC"
         )?.use {
             while (it.moveToNext()) {
                 val name = it.getString(1) ?: "فيديو"
