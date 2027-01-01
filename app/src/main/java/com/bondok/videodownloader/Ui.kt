@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
 
+fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 fun Context.prefs() = getSharedPreferences("settings", Context.MODE_PRIVATE)
 fun Context.color(id: Int) = resources.getColor(id, theme)
 

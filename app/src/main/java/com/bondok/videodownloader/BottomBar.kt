@@ -35,8 +35,8 @@ class NavItem(context: Context, icon: Int, name: String, action: () -> Unit) : L
     }
 }
 
-/** Rounded bar with a large download button in the middle. Items run right to left. */
-fun Context.bottomBar(start: List<NavItem>, end: List<NavItem>, download: () -> Unit) =
+/** Rounded bar. Items run right to left. */
+fun Context.bottomBar(start: List<NavItem>, end: List<NavItem>) =
     LinearLayout(this).apply {
         layoutDirection = View.LAYOUT_DIRECTION_RTL
         gravity = Gravity.CENTER_VERTICAL
@@ -48,8 +48,5 @@ fun Context.bottomBar(start: List<NavItem>, end: List<NavItem>, download: () -> 
         fun slot(view: View) = addView(view, LinearLayout.LayoutParams(0, dp(56), 1f))
 
         start.forEach { slot(it) }
-        val middle = LinearLayout(context).apply { gravity = Gravity.CENTER }
-        middle.addView(floatingIcon(context).apply { setOnClickListener { download() } }, dp(56), dp(56))
-        slot(middle)
         end.forEach { slot(it) }
     }

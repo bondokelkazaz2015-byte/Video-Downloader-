@@ -6,10 +6,7 @@ import android.webkit.WebSettings
 import android.webkit.CookieManager
 import android.view.WindowManager
 import android.app.AlertDialog
-import android.webkit.WebResourceResponse
-import android.graphics.Bitmap
 import android.content.res.ColorStateList
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -17,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
@@ -34,53 +30,23 @@ import android.widget.LinearLayout
 import android.widget.Toast
 
 private const val BLANK = "about:blank"
-private val MEDIA = Regex("\\.(mp4|m3u8|mpd|webm)(\\?|$)")
 
 class MainActivity : BaseActivity() {
     private lateinit var web: WebView
     private lateinit var address: EditText
-    private lateinit var bubble: View
     private val handler = Handler(Looper.getMainLooper())
-    private var readClipboard = false
-    private lateinit var close: View
     private lateinit var home: View
     private lateinit var homeItem: NavItem
-    private lateinit var bubbleItem: NavItem
     private lateinit var incognitoButton: android.widget.ImageButton
     private lateinit var forwardAction: View
-    private var mediaSeen = false
-    private var bubbleHidden = false
     private val prefs by lazy { prefs() }
     private var incognito = false
     private var fullScreen: View? = null
     private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
 
-    // Polls the page: show the floating icon only while a video is playing.
-    private val videoCheck = object : Runnable {
-        override fun run() {
-            web.evaluateJavascript(
-                "Array.from(document.querySelectorAll('video')).some(v => !v.paused)"
-            ) {
-                val found = (it == "true" || mediaSeen) && !bubbleHidden
-                bubble.visibility = if (found) View.VISIBLE else View.GONE
-            }
-            bubbleItem.active(BubbleService.running)
-            handler.postDelayed(this, 1500)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Tasks.load(this)
-        // Restore the user's floating-button preference after the app process is recreated.
-        if (prefs().getBoolean("bubbleEnabled", false)) {
-            if (Settings.canDrawOverlays(this)) {
-                startForegroundService(Intent(this, BubbleService::class.java))
-            } else {
-                prefs().edit().putBoolean("bubbleEnabled", false).apply()
-            }
-        }
-
         address = EditText(this).apply {
             hint = "اكتب أو الصق رابط"
             setSingleLine()
@@ -107,21 +73,7 @@ class MainActivity : BaseActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                     request.url.scheme !in listOf("http", "https")
 
-                // Catches videos inside frames, which the page script cannot see.
-                override fun shouldInterceptRequest(
-                    view: WebView, request: WebResourceRequest
-                ): WebResourceResponse? {
-                    if (MEDIA.containsMatchIn(request.url.toString())) mediaSeen = true
-                    return null
-                }
-
-                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                    mediaSeen = false
-                    bubbleHidden = false
-                }
-
                 override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                    if (address.text.toString() != url) mediaSeen = false
                     val blank = url == BLANK
                     address.setText(if (blank) "" else url)
                     home.visibility = if (blank) View.VISIBLE else View.GONE
@@ -152,19 +104,14 @@ class MainActivity : BaseActivity() {
             setOnClickListener { web.reload() }
         }
         homeItem = NavItem(this, R.drawable.ic_home, "الرئيسية") { web.loadUrl(BLANK) }
-        bubbleItem = NavItem(this, R.drawable.ic_bubble, "الأيقونة") {
-            toggleOverlay()
-            // The service starts a moment later.
-            handler.postDelayed({ bubbleItem.active(BubbleService.running) }, 300)
-        }
         val bar = bottomBar(
             listOf(homeItem, NavItem(this, R.drawable.ic_library, "فيديوهاتي") {
                 startActivity(Intent(this, LibraryActivity::class.java))
             }),
-            listOf(bubbleItem, NavItem(this, R.drawable.ic_settings, "الإعدادات") {
+            listOf(NavItem(this, R.drawable.ic_settings, "الإعدادات") {
                 startActivity(Intent(this, SettingsActivity::class.java))
             })
-        ) { askQuality(web.url ?: "") }
+        )
         val top = LinearLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
@@ -176,32 +123,9 @@ class MainActivity : BaseActivity() {
         }
 
         home = homeView(this, ::open, ::askQuality)
-        close = closeTarget(this).apply { visibility = View.GONE }
-        bubble = floatingIcon(this).apply {
-            visibility = View.GONE
-            setOnClickListener { askQuality(web.url ?: "") }
-            makeDraggable(
-                onStart = { close.visibility = View.VISIBLE },
-                onMove = { dx, dy -> translationX += dx; translationY += dy },
-                onDrop = { x, y ->
-                    if (close.isUnder(x, y)) {
-                        bubbleHidden = true
-                        visibility = View.GONE
-                        translationX = 0f
-                        translationY = 0f
-                        toast("الأيقونة هترجع مع الصفحة الجاية")
-                    }
-                    close.visibility = View.GONE
-                }
-            )
-        }
         val page = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(close, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                .apply { bottomMargin = dp(24) })
-            addView(bubble, FrameLayout.LayoutParams(bubbleSize(), bubbleSize(), Gravity.BOTTOM or Gravity.END)
-                .apply { setMargins(dp(16), dp(16), dp(16), dp(32)) })
         }
 
         setContentView(LinearLayout(this).apply {
@@ -248,34 +172,16 @@ class MainActivity : BaseActivity() {
     private fun handle(intent: Intent) {
         when (intent.action) {
             Intent.ACTION_SEND -> findUrl(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { askQuality(it) }
-            BubbleService.ACTION_PASTE -> readClipboard = true
         }
-    }
-
-    // Android only allows reading the clipboard once the window has focus.
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || !readClipboard) return
-        readClipboard = false
-        val clip = getSystemService(ClipboardManager::class.java).primaryClip
-        val url = findUrl(clip?.getItemAt(0)?.coerceToText(this)?.toString())
-        if (url != null) askQuality(url) else toast("انسخ رابط الفيديو الأول")
     }
 
     override fun onResume() {
         super.onResume()
         web.onResume()
-        bubble.layoutParams = bubble.layoutParams.apply {
-            width = bubbleSize()
-            height = bubbleSize()
-        }
-        bubble.alpha = bubbleAlpha()
         homeItem.active(home.visibility == View.VISIBLE)
-        handler.post(videoCheck)
     }
 
     override fun onPause() {
-        handler.removeCallbacks(videoCheck)
         web.onPause()
         super.onPause()
     }
@@ -389,18 +295,6 @@ class MainActivity : BaseActivity() {
             }
             .setNegativeButton("رجوع") { _, _ -> showChoices(url, info) }
             .show()
-    }
-
-    private fun toggleOverlay() {
-        if (!Settings.canDrawOverlays(this)) {
-            toast("فعّل الظهور فوق التطبيقات وارجع دوس تاني")
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            )
-            return
-        }
-        val service = Intent(this, BubbleService::class.java)
-        if (BubbleService.running) stopService(service) else startForegroundService(service)
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
