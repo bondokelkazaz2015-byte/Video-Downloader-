@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -294,18 +295,57 @@ class MainActivity : BaseActivity() {
         )
     }
 
+    // Reads the name and sizes first, then asks for a quality and a confirmation.
     private fun askQuality(url: String) {
-        if (findUrl(url) == null) return toast("مفيش رابط صالح")
-        val labels = arrayOf("أعلى جودة", "720p", "480p", "صوت فقط MP3")
-        val values = arrayOf("best", "720", "480", "mp3")
+        val link = findUrl(url) ?: return toast("مفيش رابط صالح")
+        var cancelled = false
+        val waiting = AlertDialog.Builder(this)
+            .setMessage("جاري قراءة معلومات الفيديو…")
+            .setNegativeButton("إلغاء") { _, _ -> cancelled = true }
+            .setOnCancelListener { cancelled = true }
+            .show()
+        Thread {
+            val result = runCatching { Engine.info(applicationContext, link) }
+            runOnUiThread {
+                if (cancelled || isFinishing || isDestroyed) return@runOnUiThread
+                waiting.dismiss()
+                result.fold({ showChoices(link, it) }, {
+                    AlertDialog.Builder(this)
+                        .setTitle("معرفتش أقرأ الفيديو")
+                        .setMessage(it.message?.takeLast(300))
+                        .setPositiveButton("حاول تاني") { _, _ -> askQuality(link) }
+                        .setNegativeButton("إغلاق", null)
+                        .show()
+                })
+            }
+        }.start()
+    }
+
+    private fun sizeText(size: Long) =
+        if (size > 0) "حوالي " + Formatter.formatFileSize(this, size) else "الحجم غير معروف"
+
+    private fun showChoices(url: String, info: Info) {
+        val labels = info.choices.map { "${it.label}  •  ${sizeText(it.size)}" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("اختار الجودة")
-            .setItems(labels) { _, i ->
-                val task = Task(findUrl(url)!!, values[i])
+            .setTitle(info.title)
+            .setItems(labels) { _, i -> confirm(url, info, info.choices[i]) }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun confirm(url: String, info: Info, choice: Choice) {
+        AlertDialog.Builder(this)
+            .setIcon(R.drawable.ic_download)
+            .setTitle("تأكيد التنزيل")
+            .setMessage("الاسم: ${info.title}\n\nالجودة: ${choice.label}\n\nالمساحة: ${sizeText(choice.size)}")
+            .setPositiveButton("تنزيل") { _, _ ->
+                val task = Task(url, choice.format)
+                task.title = info.title
                 Tasks.all.add(task)
                 DownloadService.send(this, DownloadService.ADD, task.id)
                 toast("بدأ التنزيل، تابعه من فيديوهاتي")
             }
+            .setNegativeButton("رجوع") { _, _ -> showChoices(url, info) }
             .show()
     }
 

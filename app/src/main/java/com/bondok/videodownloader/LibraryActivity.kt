@@ -1,5 +1,6 @@
 package com.bondok.videodownloader
 
+import android.app.AlertDialog
 import android.content.ContentUris
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -17,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 /** Running downloads with live details, then the finished files. */
 class LibraryActivity : BaseActivity() {
@@ -105,6 +107,20 @@ class LibraryActivity : BaseActivity() {
         setOnClickListener {
             startActivity(Intent(context, PlayerActivity::class.java).setData(uri))
         }
+        addView(button("مسح") { confirmDelete(name, uri) })
+    }
+
+    private fun confirmDelete(name: String, uri: Uri) {
+        AlertDialog.Builder(this)
+            .setTitle("مسح الملف؟")
+            .setMessage("$name\n\nهيتمسح من الموبايل ومش هينفع ترجعه.")
+            .setPositiveButton("مسح") { _, _ ->
+                val deleted = runCatching { contentResolver.delete(uri, null, null) }.getOrDefault(0)
+                if (deleted == 0) Toast.makeText(this, "معرفتش أمسح الملف", Toast.LENGTH_LONG).show()
+                build()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun taskView(task: Task) = box().apply {
