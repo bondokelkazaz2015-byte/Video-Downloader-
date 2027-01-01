@@ -61,7 +61,7 @@ class BubbleService : Service() {
                     val hide = close?.isUnder(x, y) == true
                     hideClose()
                     if (hide) {
-                        getSharedPreferences("app", MODE_PRIVATE).edit()
+                        prefs().edit()
                             .putBoolean("bubbleEnabled", false).apply()
                         stopSelf()
                     }
