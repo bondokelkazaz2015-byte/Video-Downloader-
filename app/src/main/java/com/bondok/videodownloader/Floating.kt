@@ -28,7 +28,7 @@ fun floatingIcon(context: Context) = ImageView(context).apply {
     val pad = context.dp(12)
     setPadding(pad, pad, pad, pad)
     contentDescription = "تنزيل الفيديو"
-    background = circle(Color.parseColor("#E53950"))
+    background = circle(context.color(R.color.accent))
 }
 
 /** The X the icon can be dropped on to hide it. */
