@@ -42,10 +42,10 @@ class Task(
     }
 
     private companion object {
-        val PERCENT = Regex("([\\\\d.]+)%")
-        val SIZE = Regex("of\\\\s+~?\\\\s*([\\\\d.]+)\\\\s*([KMGT]?i?B)")
-        val SPEED = Regex("at\\\\s+~?\\\\s*([\\\\d.]+\\\\s*[KMGT]?i?B/s)")
-        val ETA = Regex("ETA\\\\s+([\\\\d:]+)")
+        val PERCENT = Regex("([\\d.]+)%")
+        val SIZE = Regex("of\\s+~?\\s*([\\d.]+)\\s*([KMGT]?i?B)")
+        val SPEED = Regex("at\\s+~?\\s*([\\d.]+\\s*[KMGT]?i?B/s)")
+        val ETA = Regex("ETA\\s+([\\d:]+)")
     }
 }
 
