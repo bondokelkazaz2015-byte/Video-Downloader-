@@ -47,6 +47,7 @@ class MainActivity : BaseActivity() {
     private lateinit var homeItem: NavItem
     private lateinit var bubbleItem: NavItem
     private lateinit var incognitoButton: android.widget.ImageButton
+    private lateinit var forwardAction: View
     private var mediaSeen = false
     private var bubbleHidden = false
     private val prefs by lazy { prefs() }
@@ -117,6 +118,8 @@ class MainActivity : BaseActivity() {
                     address.setText(if (blank) "" else url)
                     home.visibility = if (blank) View.VISIBLE else View.GONE
                     homeItem.active(blank)
+                    forwardAction.isEnabled = view.canGoForward()
+                    forwardAction.alpha = if (view.canGoForward()) 1f else 0.35f
                 }
             }
         }
@@ -130,6 +133,16 @@ class MainActivity : BaseActivity() {
             card(this)
         }
         incognitoButton = iconButton(R.drawable.ic_incognito, "الوضع الخفي") { setIncognito(!incognito) }
+        forwardAction = label("›", 28f, bold = true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "للأمام"
+            setOnClickListener { if (web.canGoForward()) web.goForward() }
+        }
+        val refreshAction = label("↻", 23f, bold = true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "تحديث الصفحة"
+            setOnClickListener { web.reload() }
+        }
         homeItem = NavItem(this, R.drawable.ic_home, "الرئيسية") { web.loadUrl(BLANK) }
         bubbleItem = NavItem(this, R.drawable.ic_bubble, "الأيقونة") {
             toggleOverlay()
@@ -147,8 +160,10 @@ class MainActivity : BaseActivity() {
         val top = LinearLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconButton(R.drawable.ic_back, "رجوع") { if (web.canGoBack()) web.goBack() }, dp(44), dp(44))
+            addView(iconButton(R.drawable.ic_back, "رجوع") { if (web.canGoBack()) web.goBack() }, dp(40), dp(44))
+            addView(forwardAction, dp(32), dp(44))
             addView(address, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(refreshAction, dp(36), dp(44))
             addView(incognitoButton, dp(44), dp(44))
         }
 
