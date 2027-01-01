@@ -44,7 +44,8 @@ class DownloadService : Service() {
             PAUSE -> task?.let { stop(it); it.status = Status.PAUSED; Tasks.save(this) }
             CANCEL -> task?.let {
                 stop(it)
-                Tasks.all.remove(it)\n                Tasks.save(this)
+                Tasks.all.remove(it)
+                Tasks.save(this)
                 // The worker thread deletes the files after the process has ended.
                 queue.execute { File(root, it.id).deleteRecursively() }
             }
@@ -80,7 +81,8 @@ class DownloadService : Service() {
         }, {
             Log.e("Downloader", "download failed", it)
             task.status = Status.FAILED
-            task.error = it.message?.takeLast(300) ?: "خطأ غير معروف"\n            Tasks.save(this)
+            task.error = it.message?.takeLast(300) ?: "خطأ غير معروف"
+            Tasks.save(this)
             notify(task.id.hashCode(), notification("فشل التنزيل، افتح فيديوهاتي", null))
         })
         stopIfIdle()
@@ -122,7 +124,8 @@ class DownloadService : Service() {
                 val now = System.currentTimeMillis()
                 if (now - shown > 1000 && task.run == run) {
                     shown = now
-                    notify(2, notification("${task.percent.toInt()}%  ${task.speed}", task.percent.toInt()))\n                    Tasks.save(applicationContext)
+                    notify(2, notification("${task.percent.toInt()}%  ${task.speed}", task.percent.toInt()))
+                    Tasks.save(applicationContext)
                 }
             }
         }
