@@ -1,45 +1,126 @@
 package com.bondok.videodownloader
 
 import android.app.Activity
-import android.graphics.Color
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.Gravity
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.View
 import android.widget.FrameLayout
-import android.widget.MediaController
+import android.widget.TextView
 import android.widget.Toast
-import android.widget.VideoView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 
+/** Media3 player with seek controls, speed selection and playback-position restoration. */
 class PlayerActivity : Activity() {
-    private lateinit var video: VideoView
-    private var position = 0
+    private var player: ExoPlayer? = null
+    private var savedPosition = 0L
+    private var savedWhenReady = true
+    private lateinit var playerView: PlayerView
+    private lateinit var root: FrameLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        video = VideoView(this)
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            keepScreenOn = true
-            addView(video, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
-        })
-        video.setMediaController(MediaController(this).apply { setAnchorView(video) })
-        video.setOnErrorListener { _, _, _ ->
-            Toast.makeText(this, "الملف ده مش بيشتغل", Toast.LENGTH_LONG).show()
-            finish()
-            true
+        savedPosition = savedInstanceState?.getLong("position") ?: 0L
+        savedWhenReady = savedInstanceState?.getBoolean("playWhenReady") ?: true
+
+        root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        playerView = PlayerView(this).apply {
+            useController = true
+            controllerAutoShow = true
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
         }
-        video.setVideoURI(intent.data)
+        root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        val speed = TextView(this).apply {
+            text = "1.0×"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            setBackgroundColor(0x99000000.toInt())
+            setOnClickListener { chooseSpeed() }
+            contentDescription = "سرعة التشغيل"
+        }
+        root.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(18), dp(14), 0)
+        })
+        setContentView(root)
+
+        val uri = intent.data ?: intent.getStringExtra("uri")?.let(Uri::parse)
+        if (uri == null) {
+            Toast.makeText(this, "ملف الفيديو غير محدد", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        player = ExoPlayer.Builder(this).build().also { exo ->
+            playerView.player = exo
+            exo.setMediaItem(MediaItem.fromUri(uri))
+            exo.seekTo(savedPosition)
+            exo.playWhenReady = savedWhenReady
+            exo.addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    Toast.makeText(this@PlayerActivity, "تعذر تشغيل الفيديو: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                }
+            })
+            exo.prepare()
+        }
+        speed.setOnClickListener { chooseSpeed(speed) }
     }
 
-    override fun onResume() {
-        super.onResume()
-        video.seekTo(position)
-        video.start()
+    private fun chooseSpeed(label: TextView? = null) {
+        val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        val current = player?.playbackParameters?.speed ?: 1f
+        val names = speeds.map { "${it}×" }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("سرعة التشغيل")
+            .setSingleChoiceItems(names, speeds.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                player?.setPlaybackSpeed(speeds[which])
+                label?.text = names[which]
+                dialog.dismiss()
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong("position", player?.currentPosition ?: savedPosition)
+        outState.putBoolean("playWhenReady", player?.playWhenReady ?: savedWhenReady)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onPause() {
-        position = video.currentPosition
-        video.pause()
+        savedPosition = player?.currentPosition ?: savedPosition
+        savedWhenReady = player?.playWhenReady ?: savedWhenReady
         super.onPause()
     }
+
+    override fun onStop() {
+        player?.release()
+        player = null
+        playerView.player = null
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Recreate after returning from background while retaining the last position.
+        if (player == null && ::playerView.isInitialized && intent.data != null) {
+            player = ExoPlayer.Builder(this).build().also {
+                playerView.player = it
+                it.setMediaItem(MediaItem.fromUri(intent.data!!))
+                it.seekTo(savedPosition)
+                it.playWhenReady = savedWhenReady
+                it.prepare()
+            }
+        }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
