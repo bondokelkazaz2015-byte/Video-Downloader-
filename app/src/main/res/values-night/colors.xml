@@ -1,8 +1,9 @@
 <resources>
-    <color name="bg">#101116</color>
-    <color name="surface">#1C1E26</color>
-    <color name="text">#F1F2F6</color>
-    <color name="muted">#9A9FB0</color>
-    <color name="accent">#FF5C72</color>
+    <color name="bg">#0B1220</color>
+    <color name="surface">#172337</color>
+    <color name="text">#F3F6FC</color>
+    <color name="muted">#AAB6C8</color>
+    <color name="accent">#60A5FA</color>
+    <color name="icon_bg">#2563EB</color>
     <bool name="light_bars">false</bool>
 </resources>
