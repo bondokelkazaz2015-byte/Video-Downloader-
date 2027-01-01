@@ -29,6 +29,7 @@ class PlayerActivity : Activity() {
     private lateinit var root: FrameLayout
     private var mediaUri: Uri? = null
     private var actionsBar: View? = null
+    private var gestures: PlayerGestures? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +101,7 @@ class PlayerActivity : Activity() {
             exo.prepare()
         }
         speed.setOnClickListener { chooseSpeed(speed) }
+        gestures = PlayerGestures(this, playerView, root, uri) { player }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -173,6 +175,11 @@ class PlayerActivity : Activity() {
         player = null
         playerView.player = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        gestures?.release()
+        super.onDestroy()
     }
 
     override fun onStart() {
