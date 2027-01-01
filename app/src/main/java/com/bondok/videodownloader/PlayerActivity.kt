@@ -11,6 +11,7 @@ import android.util.Rational
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.media3.common.MediaItem
@@ -27,7 +28,7 @@ class PlayerActivity : Activity() {
     private lateinit var playerView: PlayerView
     private lateinit var root: FrameLayout
     private var mediaUri: Uri? = null
-    private var speedLabel: TextView? = null
+    private var actionsBar: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,10 +51,28 @@ class PlayerActivity : Activity() {
             setOnClickListener { chooseSpeed() }
             contentDescription = "سرعة التشغيل"
         }
-        speedLabel = speed
-        root.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, dp(18), dp(14), 0)
+        val rotate = TextView(this).apply {
+            text = "⟳ تدوير"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            setBackgroundColor(0x99000000.toInt())
+            contentDescription = "تدوير الفيديو"
+            setOnClickListener { rotateVideo() }
+        }
+        // Both buttons sit just above the playback controls and hide with them.
+        val actions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            addView(speed, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), 0, dp(8), 0) })
+            addView(rotate, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), 0, dp(8), 0) })
+        }
+        actionsBar = actions
+        root.addView(actions, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            bottomMargin = dp(104)
         })
+        playerView.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { actions.visibility = it }
+        )
         setContentView(root)
         hideSystemBars()
 
@@ -106,6 +125,14 @@ class PlayerActivity : Activity() {
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 )
         }
+    }
+
+    // The manifest handles orientation changes, so playback continues without a restart.
+    private fun rotateVideo() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        requestedOrientation =
+            if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     private fun chooseSpeed(label: TextView? = null) {
@@ -178,7 +205,7 @@ class PlayerActivity : Activity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        speedLabel?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        actionsBar?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerView.useController = !isInPictureInPictureMode
     }
 
