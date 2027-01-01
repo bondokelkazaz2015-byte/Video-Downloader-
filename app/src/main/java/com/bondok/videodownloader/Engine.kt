@@ -30,7 +30,7 @@ object Engine {
         FFmpeg.getInstance().init(app)
         // Sites change often, so refresh yt-dlp. A failed update is not fatal.
         if (!updated && app.networkAllowed()) updated = runCatching {
-            YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel.STABLE)
+            YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel.NIGHTLY)
         }.isSuccess
     }
 
