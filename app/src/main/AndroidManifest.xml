@@ -36,7 +36,7 @@
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
+            android:configChanges="orientation|screenSize|keyboardHidden"\n            android:supportsPictureInPicture="true" />
 
         <service
             android:name=".DownloadService"
