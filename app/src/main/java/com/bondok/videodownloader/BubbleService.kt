@@ -16,7 +16,10 @@ class BubbleService : Service() {
     private var close: View? = null
     private val windows by lazy { getSystemService(WindowManager::class.java) }
     private val params by lazy {
-        window(bubbleSize(), Gravity.TOP or Gravity.START).apply { y = dp(200) }
+        window(bubbleSize(), Gravity.TOP or Gravity.START).apply {
+            x = prefs().getInt("bubbleX", 0)
+            y = prefs().getInt("bubbleY", dp(200))
+        }
     }
 
     override fun onBind(intent: Intent?) = null
@@ -61,9 +64,11 @@ class BubbleService : Service() {
                     val hide = close?.isUnder(x, y) == true
                     hideClose()
                     if (hide) {
-                        prefs().edit()
-                            .putBoolean("bubbleEnabled", false).apply()
+                        prefs().edit().putBoolean("bubbleEnabled", false).apply()
                         stopSelf()
+                    } else {
+                        prefs().edit().putInt("bubbleX", params.x)
+                            .putInt("bubbleY", params.y).apply()
                     }
                 }
             )
