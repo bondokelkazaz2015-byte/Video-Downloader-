@@ -2,6 +2,11 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+
+concurrency:
+  group: video-downloader-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
