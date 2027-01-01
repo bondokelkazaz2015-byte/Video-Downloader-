@@ -40,10 +40,10 @@ class DownloadService : Service() {
         val task = Tasks.find(intent?.getStringExtra("id"))
         when (intent?.action) {
             ADD, RESUME -> task?.let { start(it) }
-            PAUSE -> task?.let { stop(it); it.status = Status.PAUSED }
+            PAUSE -> task?.let { stop(it); it.status = Status.PAUSED; Tasks.save(this) }
             CANCEL -> task?.let {
                 stop(it)
-                Tasks.all.remove(it)
+                Tasks.all.remove(it)\n                Tasks.save(this)
                 // The worker thread deletes the files after the process has ended.
                 queue.execute { File(root, it.id).deleteRecursively() }
             }
@@ -119,7 +119,7 @@ class DownloadService : Service() {
                 val now = System.currentTimeMillis()
                 if (now - shown > 1000 && task.run == run) {
                     shown = now
-                    notify(2, notification("${task.percent.toInt()}%  ${task.speed}", task.percent.toInt()))
+                    notify(2, notification("${task.percent.toInt()}%  ${task.speed}", task.percent.toInt()))\n                    Tasks.save(applicationContext)
                 }
             }
         }
