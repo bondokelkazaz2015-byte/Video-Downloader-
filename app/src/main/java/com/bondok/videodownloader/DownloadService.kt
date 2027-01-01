@@ -22,7 +22,7 @@ private const val NO_WIFI = "مفيش واي فاي، والتنزيل متظب�
 class DownloadService : Service() {
     private val queue = Executors.newSingleThreadExecutor()
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
-    private val root by lazy { File(cacheDir, "downloads") }
+    private val root by lazy { File(filesDir, "downloads") }
 
     override fun onBind(intent: Intent?) = null
 
