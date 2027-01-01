@@ -28,6 +28,7 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Tasks.load(this)
         notifications.createNotificationChannel(
             NotificationChannel("downloads", "التنزيلات", NotificationManager.IMPORTANCE_LOW)
         )
@@ -60,6 +61,7 @@ class DownloadService : Service() {
     private fun start(task: Task) {
         task.status = Status.QUEUED
         task.error = ""
+        Tasks.save(this)
         val run = ++task.run
         queue.execute {
             if (task.run != run) return@execute
@@ -73,6 +75,7 @@ class DownloadService : Service() {
         if (task.run != run) return stopIfIdle()
         result.fold({
             Tasks.all.remove(task)
+            Tasks.save(this)
             notify(task.id.hashCode(), notification("تم التنزيل: $it", null))
         }, {
             Log.e("Downloader", "download failed", it)
