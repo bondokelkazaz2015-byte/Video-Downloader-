@@ -26,6 +26,8 @@ class PlayerActivity : Activity() {
     private var savedWhenReady = true
     private lateinit var playerView: PlayerView
     private lateinit var root: FrameLayout
+    private var mediaUri: Uri? = null
+    private var speedLabel: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,12 +50,14 @@ class PlayerActivity : Activity() {
             setOnClickListener { chooseSpeed() }
             contentDescription = "سرعة التشغيل"
         }
+        speedLabel = speed
         root.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
             setMargins(0, dp(18), dp(14), 0)
         })
         setContentView(root)
 
         val uri = intent.data ?: intent.getStringExtra("uri")?.let(Uri::parse)
+        mediaUri = uri
         if (uri == null) {
             Toast.makeText(this, "ملف الفيديو غير محدد", Toast.LENGTH_LONG).show()
             finish()
@@ -111,15 +115,35 @@ class PlayerActivity : Activity() {
     override fun onStart() {
         super.onStart()
         // Recreate after returning from background while retaining the last position.
-        if (player == null && ::playerView.isInitialized && intent.data != null) {
+        if (player == null && ::playerView.isInitialized && mediaUri != null) {
             player = ExoPlayer.Builder(this).build().also {
                 playerView.player = it
-                it.setMediaItem(MediaItem.fromUri(intent.data!!))
+                it.setMediaItem(MediaItem.fromUri(mediaUri!!))
                 it.seekTo(savedPosition)
                 it.playWhenReady = savedWhenReady
                 it.prepare()
             }
         }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
+            runCatching {
+                enterPictureInPictureMode(
+                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+                )
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        speedLabel?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        playerView.useController = !isInPictureInPictureMode
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
