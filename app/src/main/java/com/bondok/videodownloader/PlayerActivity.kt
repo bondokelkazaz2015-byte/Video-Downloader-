@@ -84,7 +84,7 @@ class PlayerActivity : Activity() {
         val names = speeds.map { "${it}×" }.toTypedArray()
         android.app.AlertDialog.Builder(this)
             .setTitle("سرعة التشغيل")
-            .setSingleChoiceItems(names, speeds.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+            .setSingleChoiceItems(names, speeds.indexOfFirst { it == current }.coerceAtLeast(0)) { dialog, which ->
                 player?.setPlaybackSpeed(speeds[which])
                 label?.text = names[which]
                 dialog.dismiss()
