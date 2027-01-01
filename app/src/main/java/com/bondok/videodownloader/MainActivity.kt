@@ -70,6 +70,7 @@ class MainActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Tasks.load(this)
 
         address = EditText(this).apply {
             hint = "اكتب أو الصق رابط"
@@ -359,6 +360,7 @@ class MainActivity : BaseActivity() {
                 val task = Task(url, choice.format)
                 task.title = info.title
                 Tasks.all.add(task)
+                Tasks.save(this)
                 DownloadService.send(this, DownloadService.ADD, task.id)
                 toast("بدأ التنزيل، تابعه من فيديوهاتي")
             }
