@@ -47,6 +47,7 @@ class LibraryActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Tasks.load(this)
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -101,10 +102,11 @@ class LibraryActivity : BaseActivity() {
             sortBySize = !sortBySize
             build()
         })
-        Tasks.all.filter {
+        val visibleTasks = Tasks.all.filter {
             it.title.contains(search.text.toString(), ignoreCase = true) ||
                 it.url.contains(search.text.toString(), ignoreCase = true)
-        }.forEach { add(taskView(it)) }
+        }
+        visibleTasks.forEach { add(taskView(it)) }
 
         var count = 0
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -127,7 +129,9 @@ class LibraryActivity : BaseActivity() {
                 add(fileView(name, it.getLong(2), uri))
             }
         }
-        if (count == 0 && Tasks.all.isEmpty()) add(label("مفيش فيديوهات لسه", muted = true))
+        if (count == 0 && visibleTasks.isEmpty()) {
+            add(label(if (search.text.isNotBlank()) "مفيش نتائج مطابقة" else "مفيش فيديوهات لسه", muted = true))
+        }
     }
 
     private fun fileView(name: String, size: Long, uri: Uri) = box().apply {
