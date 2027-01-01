@@ -77,7 +77,7 @@ class DownloadService : Service() {
         }, {
             Log.e("Downloader", "download failed", it)
             task.status = Status.FAILED
-            task.error = it.message?.takeLast(300) ?: "خطأ غير معروف"
+            task.error = it.message?.takeLast(300) ?: "خطأ غير معروف"\n            Tasks.save(this)
             notify(task.id.hashCode(), notification("فشل التنزيل، افتح فيديوهاتي", null))
         })
         stopIfIdle()
