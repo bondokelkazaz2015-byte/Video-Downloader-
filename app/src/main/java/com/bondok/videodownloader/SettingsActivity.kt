@@ -2,6 +2,9 @@ package com.bondok.videodownloader
 
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -13,6 +16,8 @@ import android.widget.SeekBar
 import android.widget.Switch
 
 class SettingsActivity : BaseActivity() {
+    private var bubbleSwitch: Switch? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val page = LinearLayout(this).apply {
@@ -73,6 +78,7 @@ class SettingsActivity : BaseActivity() {
             }
         })
 
+        add(label("التنزيلات", bold = true))
         add(Switch(this).apply {
             text = "التنزيل على الواي فاي فقط"
             textSize = 15f
@@ -80,9 +86,42 @@ class SettingsActivity : BaseActivity() {
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("wifiOnly", on).apply() }
         })
 
+        add(label("الأيقونة العائمة", bold = true))
+        bubbleSwitch = Switch(this).apply {
+            text = "تشغيل الأيقونة فوق التطبيقات"
+            textSize = 15f
+            isChecked = BubbleService.running
+            setOnCheckedChangeListener { _, on ->
+                prefs().edit().putBoolean("bubbleEnabled", on).apply()
+                if (on && !Settings.canDrawOverlays(this@SettingsActivity)) {
+                    Toast.makeText(this@SettingsActivity, "اسمح بالظهور فوق التطبيقات ثم ارجع هنا", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } else if (on) {
+                    startForegroundService(Intent(this@SettingsActivity, BubbleService::class.java))
+                } else {
+                    stopService(Intent(this@SettingsActivity, BubbleService::class.java))
+                }
+            }
+        }
+        add(bubbleSwitch!!)
+
+        add(label("معلومة", bold = true))
+        add(label("التنزيلات تعمل في الخلفية، ويتم حفظ المهام المتوقفة أو الفاشلة لتقدر تراجعها أو تعيد المحاولة. التنزيلات تعمل واحدة تلو الأخرى حاليًا.", 13f, muted = true))
+
         setContentView(ScrollView(this).apply {
             fitsSystemWindows = true
             addView(page)
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val enabled = prefs().getBoolean("bubbleEnabled", false)
+        bubbleSwitch?.isChecked = enabled && Settings.canDrawOverlays(this)
+        if (enabled && Settings.canDrawOverlays(this) && !BubbleService.running) {
+            startForegroundService(Intent(this, BubbleService::class.java))
+        } else if (enabled && !Settings.canDrawOverlays(this)) {
+            prefs().edit().putBoolean("bubbleEnabled", false).apply()
+        }
     }
 }
